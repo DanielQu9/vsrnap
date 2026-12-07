@@ -2,5 +2,12 @@
 name = "vsrnap"
 version = "0.1.0"
 edition = "2024"
+description = "Automatically suspend NVIDIA RTX Video Super Resolution during high GPU load on Windows."
+license = "MIT"
+repository = "https://github.com/DanielQu9/vsrnap"
+readme = "README.md"
+keywords = ["nvidia", "vsr", "rtx-video", "gpu", "windows"]
+categories = ["command-line-utilities"]
+include = ["/src/**", "/Cargo.lock", "/LICENSE", "/README.md", "/README.zh-TW.md"]
 
 [dependencies]

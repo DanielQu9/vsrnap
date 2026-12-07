@@ -2,7 +2,7 @@ use super::{Handle, Result, last_error, wide};
 use std::ffi::{CStr, c_char};
 use std::io;
 use std::mem::size_of_val;
-use std::ptr::{null, null_mut};
+use std::ptr::null_mut;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 const DLL: &str = r"C:\Program Files\NVIDIA Corporation\NVIDIA App\NvCpl\NvCpl.dll";
