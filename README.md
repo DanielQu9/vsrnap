@@ -41,6 +41,16 @@ Start-Process -FilePath $vsrnap -WindowStyle Hidden -RedirectStandardOutput .\vs
 
 Run `& $vsrnap --stop` to ask the background process to restore VSR if it suspended it and then exit. For a foreground process, press Ctrl+C.
 
+## PowerShell tab completion
+
+After installing vsrnap, run this line to enable completion in the current PowerShell session. Add the same line to `$PROFILE` to enable it in future sessions.
+
+~~~powershell
+. ([scriptblock]::Create((vsrnap --completions powershell | Out-String)))
+~~~
+
+Type `vsrnap --se` and press Tab to complete `--set-vsr`. Press Tab after `vsrnap --set-vsr ` to cycle through the available modes.
+
 ## Direct VSR control
 
 Use `--set-vsr` when an external program decides when to enable or disable VSR. Each call applies one setting and exits.

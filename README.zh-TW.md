@@ -41,6 +41,16 @@ Start-Process -FilePath $vsrnap -WindowStyle Hidden -RedirectStandardOutput .\vs
 
 執行 `& $vsrnap --stop` 可要求背景程序在結束前恢復它暫停的 VSR。前景執行時可按 Ctrl+C。
 
+## PowerShell Tab 補齊
+
+安裝 vsrnap 後，在 PowerShell 執行以下指令，即可在目前的工作階段啟用補齊。把同一行加入 `$PROFILE`，之後每次開啟 PowerShell 都會載入。
+
+~~~powershell
+. ([scriptblock]::Create((vsrnap --completions powershell | Out-String)))
+~~~
+
+輸入 `vsrnap --se` 後按 Tab，會補成 `--set-vsr`。輸入 `vsrnap --set-vsr` 再加一個空格後按 Tab，可以在可用的模式之間切換。
+
 ## 直接控制 VSR
 
 如果由外部程式決定何時開關 VSR，可以呼叫 `--set-vsr`。每次呼叫只套用一次設定，完成後就會結束。

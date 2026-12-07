@@ -22,6 +22,7 @@ const HELP: &str = "\
 Usage: vsrnap [--dry-run] [options]
        vsrnap --check | --stop | --help
        vsrnap --set-vsr <off|1|2|3|4|auto>
+       vsrnap --completions powershell
 
   --high <percent>       Suspend at or above this load (default 80)
   --low <percent>        Restore at or below this load (default 50)
@@ -33,6 +34,8 @@ Usage: vsrnap [--dry-run] [options]
   --check                Read and verify NVIDIA settings
   --stop                 Ask the running instance to restore and exit
   --set-vsr <mode>       Apply a VSR setting once and exit
+  --completions powershell
+                         Print the PowerShell tab-completion script
 ";
 
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
@@ -109,6 +112,7 @@ enum Command {
     Check,
     Stop,
     SetVsr(u32),
+    PowerShellCompletions,
     Help,
 }
 
@@ -125,6 +129,15 @@ struct Options {
 impl Options {
     fn parse(args: impl Iterator<Item = String>) -> Result<Command> {
         let mut args = args.peekable();
+        if args.peek().is_some_and(|arg| arg == "--completions") {
+            args.next();
+            return if args.next().as_deref() == Some("powershell") && args.next().is_none() {
+                Ok(Command::PowerShellCompletions)
+            } else {
+                Err("Usage: vsrnap --completions powershell".into())
+            };
+        }
+
         if args.peek().is_some_and(|arg| arg == "--set-vsr") {
             args.next();
             let quality = match args.next().as_deref() {
@@ -216,6 +229,10 @@ pub fn run() -> Result<()> {
     match Options::parse(std::env::args().skip(1))? {
         Command::Help => {
             print!("{HELP}");
+            Ok(())
+        }
+        Command::PowerShellCompletions => {
+            print!("{}", include_str!("completions.ps1"));
             Ok(())
         }
         Command::Stop => request_stop(),
@@ -365,6 +382,24 @@ fn restore(cpl: Option<&mut nvidia::NvCpl>, saved_quality: &mut Option<u32>) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn completions_accepts_only_powershell_as_a_standalone_command() {
+        let args = ["--completions", "powershell"].into_iter().map(str::to_owned);
+        assert!(matches!(
+            Options::parse(args),
+            Ok(Command::PowerShellCompletions)
+        ));
+
+        for args in [
+            &["--completions"][..],
+            &["--completions", "bash"],
+            &["--completions", "powershell", "--dry-run"],
+            &["--dry-run", "--completions", "powershell"],
+        ] {
+            assert!(Options::parse(args.iter().map(|arg| (*arg).to_owned())).is_err());
+        }
+    }
 
     #[test]
     fn set_vsr_parses_all_supported_modes() {
