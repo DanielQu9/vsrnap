@@ -12,10 +12,15 @@ vsrnap 是一款 Windows 背景工具。當白名單以外的程式持續大量�
 
 需要 x64 Windows 10 或 11、支援 VSR 的 NVIDIA GPU、NVIDIA App，以及支援 Rust 2024 版次的工具鏈。請在登入後的 Windows 工作階段執行。
 
-crates.io 版本發佈後，可用 Cargo 安裝，再檢查 NVIDIA 設定和 GPU 取樣。
+用 Cargo 從 crates.io 安裝 vsrnap。
 
 ~~~powershell
 cargo install vsrnap --locked
+~~~
+
+安裝後，可檢查 NVIDIA 設定和 GPU 取樣。
+
+~~~powershell
 vsrnap --check
 vsrnap --dry-run
 ~~~

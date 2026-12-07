@@ -12,10 +12,15 @@ vsrnap is a Windows background utility that pauses NVIDIA RTX Video Super Resolu
 
 Requirements include x64 Windows 10 or 11, an NVIDIA GPU that supports VSR, NVIDIA App, and a Rust toolchain that supports the 2024 edition. Run vsrnap within your signed-in Windows session.
 
-Install the crates.io release when available, then verify the NVIDIA settings and GPU sampling.
+Install vsrnap from crates.io with Cargo.
 
 ~~~powershell
 cargo install vsrnap --locked
+~~~
+
+Then verify the NVIDIA settings and GPU sampling.
+
+~~~powershell
 vsrnap --check
 vsrnap --dry-run
 ~~~
