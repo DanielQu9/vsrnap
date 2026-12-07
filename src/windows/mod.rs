@@ -13,10 +13,15 @@ type Handle = *mut c_void;
 type Result<T> = std::result::Result<T, String>;
 
 const STOP_EVENT: &str = r"Global\vsrnap.stop";
+const WRITER_EVENT: &str = r"Global\vsrnap.writer";
+const ERROR_ALREADY_EXISTS: u32 = 183;
+const WRITER_BUSY: &str =
+    "Another vsrnap instance is controlling VSR. Stop the monitor with --stop or wait for the other --set-vsr command to finish.";
 const DEFAULT_ALLOWLIST: &str = "chrome.exe,msedge.exe,firefox.exe,brave.exe,opera.exe,opera_gx.exe,vlc.exe,mpv.exe,mpc-hc64.exe,mpc-be64.exe";
 const HELP: &str = "\
 Usage: vsrnap [--dry-run] [options]
        vsrnap --check | --stop | --help
+       vsrnap --set-vsr <off|1|2|3|4|auto>
 
   --high <percent>       Suspend at or above this load (default 80)
   --low <percent>        Restore at or below this load (default 50)
@@ -27,6 +32,7 @@ Usage: vsrnap [--dry-run] [options]
   --dry-run              Print measurements and simulated transitions
   --check                Read and verify NVIDIA settings
   --stop                 Ask the running instance to restore and exit
+  --set-vsr <mode>       Apply a VSR setting once and exit
 ";
 
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
@@ -59,6 +65,24 @@ fn last_error(operation: &str) -> String {
     format!("{operation}: {}", io::Error::last_os_error())
 }
 
+fn create_exclusive_event(name: Option<&str>, busy: &str) -> Result<OwnedHandle> {
+    let name = name.map(wide);
+    let name_ptr = name.as_ref().map_or(null(), |name| name.as_ptr());
+    let event = unsafe { CreateEventW(null_mut(), 1, 0, name_ptr) };
+    let status = unsafe { GetLastError() };
+    if event.is_null() {
+        return Err(format!(
+            "CreateEventW: {}",
+            io::Error::from_raw_os_error(status as i32)
+        ));
+    }
+    let event = OwnedHandle(event);
+    if name.is_some() && status == ERROR_ALREADY_EXISTS {
+        return Err(busy.into());
+    }
+    Ok(event)
+}
+
 extern "system" fn interrupt(event: u32) -> i32 {
     if event <= 1 {
         INTERRUPTED.store(true, Ordering::Relaxed);
@@ -84,6 +108,7 @@ enum Command {
     Monitor(Options),
     Check,
     Stop,
+    SetVsr(u32),
     Help,
 }
 
@@ -98,8 +123,25 @@ struct Options {
 }
 
 impl Options {
-    fn parse() -> Result<Command> {
-        let mut args = std::env::args().skip(1).peekable();
+    fn parse(args: impl Iterator<Item = String>) -> Result<Command> {
+        let mut args = args.peekable();
+        if args.peek().is_some_and(|arg| arg == "--set-vsr") {
+            args.next();
+            let quality = match args.next().as_deref() {
+                Some("off") => 0,
+                Some("1") => 1,
+                Some("2") => 2,
+                Some("3") => 3,
+                Some("4") => 4,
+                Some("auto") => 5,
+                _ => return Err("--set-vsr requires one of: off, 1, 2, 3, 4, auto.".into()),
+            };
+            if args.next().is_some() {
+                return Err("--set-vsr takes exactly one argument.".into());
+            }
+            return Ok(Command::SetVsr(quality));
+        }
+
         for (flag, command) in [
             ("--help", Command::Help),
             ("-h", Command::Help),
@@ -171,7 +213,7 @@ fn number<T: std::str::FromStr>(flag: &str, value: Option<String>) -> Result<T> 
 }
 
 pub fn run() -> Result<()> {
-    match Options::parse()? {
+    match Options::parse(std::env::args().skip(1))? {
         Command::Help => {
             print!("{HELP}");
             Ok(())
@@ -186,27 +228,30 @@ pub fn run() -> Result<()> {
             );
             Ok(())
         }
+        Command::SetVsr(quality) => set_vsr(quality),
         Command::Monitor(options) => monitor(options),
     }
 }
 
+fn set_vsr(quality: u32) -> Result<()> {
+    let _writer = create_exclusive_event(Some(WRITER_EVENT), WRITER_BUSY)?;
+    let mut cpl = nvidia::NvCpl::open()?;
+    if cpl.check()?.quality != quality {
+        cpl.set_quality(quality)?;
+    }
+    println!("VSR={quality}");
+    Ok(())
+}
+
 fn monitor(options: Options) -> Result<()> {
-    // All writing instances share one stop event. Dry runs use a private event.
-    let stop_name = (!options.dry_run).then(|| wide(STOP_EVENT));
-    let stop_name = stop_name.as_ref().map_or(null(), |name| name.as_ptr());
-    let stop = unsafe { CreateEventW(null_mut(), 1, 0, stop_name) };
-    let creation_status = unsafe { GetLastError() };
-    if stop.is_null() {
-        return Err(format!(
-            "CreateEventW: {}",
-            io::Error::from_raw_os_error(creation_status as i32)
-        ));
-    }
-    let stop = OwnedHandle(stop);
-    if !options.dry_run && creation_status == 183 {
-        // ERROR_ALREADY_EXISTS
-        return Err("An instance in this mode is already running.".into());
-    }
+    // Keep the writer event alive through restoration. Dry runs only need a private stop event.
+    let _writer = (!options.dry_run)
+        .then(|| create_exclusive_event(Some(WRITER_EVENT), WRITER_BUSY))
+        .transpose()?;
+    let stop = create_exclusive_event(
+        (!options.dry_run).then_some(STOP_EVENT),
+        "An instance in this mode is already running.",
+    )?;
     if unsafe { SetConsoleCtrlHandler(interrupt, 1) } == 0 {
         return Err(last_error("SetConsoleCtrlHandler"));
     }
@@ -315,4 +360,41 @@ fn restore(cpl: Option<&mut nvidia::NvCpl>, saved_quality: &mut Option<u32>) -> 
         *saved_quality = None;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn set_vsr_parses_all_supported_modes() {
+        for (mode, expected) in [("off", 0), ("1", 1), ("2", 2), ("3", 3), ("4", 4), ("auto", 5)] {
+            let args = ["--set-vsr", mode].into_iter().map(str::to_owned);
+            assert!(matches!(Options::parse(args), Ok(Command::SetVsr(quality)) if quality == expected));
+        }
+    }
+
+    #[test]
+    fn set_vsr_rejects_invalid_or_combined_arguments() {
+        for args in [
+            &["--set-vsr"][..],
+            &["--set-vsr", "5"],
+            &["--set-vsr", "off", "--dry-run"],
+            &["--dry-run", "--set-vsr", "4"],
+        ] {
+            assert!(Options::parse(args.iter().map(|arg| (*arg).to_owned())).is_err());
+        }
+    }
+
+    #[test]
+    fn exclusive_event_can_be_reacquired_after_the_writer_exits() {
+        let name = format!(r"Local\vsrnap.test.writer.{}", std::process::id());
+        let writer = create_exclusive_event(Some(&name), WRITER_BUSY).unwrap();
+        assert!(matches!(
+            create_exclusive_event(Some(&name), WRITER_BUSY),
+            Err(error) if error == WRITER_BUSY
+        ));
+        drop(writer);
+        assert!(create_exclusive_event(Some(&name), WRITER_BUSY).is_ok());
+    }
 }

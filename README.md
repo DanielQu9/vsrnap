@@ -41,6 +41,20 @@ Start-Process -FilePath $vsrnap -WindowStyle Hidden -RedirectStandardOutput .\vs
 
 Run `& $vsrnap --stop` to ask the background process to restore VSR if it suspended it and then exit. For a foreground process, press Ctrl+C.
 
+## Direct VSR control
+
+Use `--set-vsr` when an external program decides when to enable or disable VSR. Each call applies one setting and exits.
+
+~~~powershell
+vsrnap --set-vsr off
+vsrnap --set-vsr 4
+vsrnap --set-vsr auto
+~~~
+
+Valid modes are `off`, `1` through `4`, and `auto`. On success, the command exits with code 0 and prints `VSR=<value>` to stdout, where `0` is off and `5` is Auto. Errors use a nonzero exit code and stderr. To restore the user's previous quality, read it first with `vsrnap --check` and save it in the external program.
+
+Run these commands in the signed-in Windows session. If vsrnap is already monitoring, request a stop with `vsrnap --stop` and wait for that process to exit before setting a mode. Only one vsrnap process can control VSR at a time.
+
 ## GPU load and thresholds
 
 vsrnap reads per-process GPU utilization from the Windows GPU Engine counters and uses DXGI adapter LUIDs to identify NVIDIA GPUs. It sums utilization from applications outside the allowlist for each engine and uses the busiest engine's percentage. [Microsoft's GPU utilization documentation](https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/)

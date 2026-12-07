@@ -41,6 +41,20 @@ Start-Process -FilePath $vsrnap -WindowStyle Hidden -RedirectStandardOutput .\vs
 
 執行 `& $vsrnap --stop` 可要求背景程序在結束前恢復它暫停的 VSR。前景執行時可按 Ctrl+C。
 
+## 直接控制 VSR
+
+如果由外部程式決定何時開關 VSR，可以呼叫 `--set-vsr`。每次呼叫只套用一次設定，完成後就會結束。
+
+~~~powershell
+vsrnap --set-vsr off
+vsrnap --set-vsr 4
+vsrnap --set-vsr auto
+~~~
+
+可用模式為 `off`、`1` 到 `4`，以及 `auto`。成功時結束碼為 0，並將 `VSR=<值>` 印到標準輸出，其中 `0` 表示關閉、`5` 表示 Auto。失敗時會回傳非零結束碼，並將錯誤印到標準錯誤。如果要恢復使用者原本的品質，請先用 `vsrnap --check` 讀取設定，並由外部程式保存。
+
+請在登入後的 Windows 工作階段執行。如果 vsrnap 正在監測，請先用 `vsrnap --stop` 要求停止，並等監測程序結束後再切換。同一時間只允許一個 vsrnap 程序控制 VSR。
+
 ## GPU 負載與門檻
 
 vsrnap 透過 Windows GPU Engine 計數器取得各程序的 GPU 使用率，以 DXGI 的介面卡 LUID 辨識 NVIDIA GPU。它將白名單以外的程序用量按引擎加總，再取使用率最高的引擎百分比。 [Microsoft 的 GPU 使用率說明](https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/)
